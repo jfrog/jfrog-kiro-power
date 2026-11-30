@@ -136,7 +136,7 @@ async function main() {
   // Without one (missing or unreadable), the install goes on without the version marker.
   const { version } = await fs
     .readFile(path.join(skillsSrc, '..', 'package.json'), 'utf8')
-    .then(JSON.parse)
+    .then((text) => JSON.parse(text) ?? {})
     .catch(() => ({}));
   const { skills } = await installAdditive({ skillsSrc, dest, version });
   for (const name of skills) console.log(`  skill     ${name} -> ${path.join(dest, 'skills', name)}`);
