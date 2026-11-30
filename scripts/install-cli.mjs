@@ -133,10 +133,11 @@ async function main() {
 
   console.log(`Installing skills -> ${path.join(dest, 'skills')}`);
   // The source's package.json (this checkout, the npx package or KIRO_POWER_SRC) holds the version.
-  // Without one, the install goes on without the version marker.
+  // Without one (missing or unreadable), the install goes on without the version marker.
   const { version } = await fs
     .readFile(path.join(skillsSrc, '..', 'package.json'), 'utf8')
-    .then(JSON.parse, () => ({}));
+    .then(JSON.parse)
+    .catch(() => ({}));
   const { skills } = await installAdditive({ skillsSrc, dest, version });
   for (const name of skills) console.log(`  skill     ${name} -> ${path.join(dest, 'skills', name)}`);
 
