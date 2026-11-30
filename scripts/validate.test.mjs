@@ -154,6 +154,18 @@ test('installAdditive copies all skills into <dest> and does not write steering'
   assert.ok(!existsSync(join(dest, 'steering')), 'CLI install must NOT create a steering/ dir');
 });
 
+// The skills' usage telemetry reads <dest>/skills/.jfrog-plugin-version as the plugin version (ASP-70).
+test('installAdditive writes the version marker only when given a version', async () => {
+  const marker = (dest) => join(dest, 'skills', '.jfrog-plugin-version');
+  const withVersion = mkdtempSync(join(tmpdir(), 'kiro-additive-version-'));
+  await installAdditive({ skillsSrc, dest: withVersion, version: '0.1.11' });
+  assert.equal(readFileSync(marker(withVersion), 'utf8'), '0.1.11\n');
+
+  const without = mkdtempSync(join(tmpdir(), 'kiro-additive-noversion-'));
+  await installAdditive({ skillsSrc, dest: without });
+  assert.ok(!existsSync(marker(without)), 'no version -> no marker');
+});
+
 test('installAdditive is idempotent (re-run -> byte-identical files)', async () => {
   const dest = mkdtempSync(join(tmpdir(), 'kiro-additive-idem-'));
   await installAdditive({ skillsSrc, dest });
