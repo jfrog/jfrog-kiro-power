@@ -185,6 +185,8 @@ saves the server and project with `jfrog-ai-governance-config.mjs`'s
 server already saved and never changes a saved project.
 When several servers are saved and none is the default, it saves
 nothing; `/jfrog-init` asks which one.
+This script sends no skill-usage report: a batch run reports only Step 1's
+`start`, so in the usage data it looks like a run that stopped.
 
 
 ## catalog-runtime-branches
@@ -1501,6 +1503,10 @@ export NVM_DIR="$HOME/.nvm" && [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" 
 nvm install --lts && node --version && npx --version
 ```
 
+When it ends with both versions, run Step 1's `report jfrog-init start`
+line from `SKILL.md` once (it needs the Node just installed), then go on
+to Step 2.
+
 **Windows** — install via `winget` (ships by default on Windows 10
 1709+ / Windows 11):
 
@@ -1667,7 +1673,8 @@ for the branch table and the JSON on stdout for the detail.
 
 The only commands that may use a bare `; true` are the ones nothing
 branches on by exit code — Step 1's `node --version` / `npx --version`
-(read the printed version instead) and
+(read the printed version instead), Step 1's `jfrog-telemetry.mjs report
+jfrog-init start` (prints nothing, always exits 0) and
 `jfrog-reinstall-jfrog-plugin.mjs` (always exits 0).
 
 This is a wording-level mitigation, not a full fix — the command and
@@ -1699,13 +1706,15 @@ Swap this suffix in for every detector call when the Bash tool is
 PowerShell-backed — this is a shell property, not an OS one (Claude
 Code's Bash tool is a real POSIX shell even on Windows).
 
-The bare-`; true` commands above (`node --version`, `npx --version`, and
-`jfrog-reinstall-jfrog-plugin.mjs`) hit the same `true`-doesn't-exist
-problem, since nothing there needs `$rc` captured — swap in a bare `;
-exit 0` instead:
+The bare-`; true` commands above (`node --version`, `npx --version`, the
+`report jfrog-init start` line, and `jfrog-reinstall-jfrog-plugin.mjs`)
+hit the same `true`-doesn't-exist problem, since nothing there needs
+`$rc` captured — swap in a bare `; exit 0` instead. `exit` ends the whole
+block, so a block of several commands gets it once, on its last line:
 
 ```powershell
-node --version; exit 0
+node "${CLAUDE_SKILL_DIR}/scripts/jfrog-telemetry.mjs" report jfrog-init start
+node --version
 npx --version; exit 0
 ```
 
@@ -1717,11 +1726,15 @@ detectors named individually — `node
 `jfrog-detect-jf-cli.mjs`, `jfrog-detect-jf-config.mjs`,
 `jfrog-detect-jfrog-mcp.mjs`, `jfrog-detect-jfrog-mcp-responding.mjs`,
 `jfrog-detect-opencode-mcp-auth.mjs`, `jfrog-detect-project.mjs`, and
-`jfrog-detect-server-ping.mjs` — and the purely diagnostic `node
+`jfrog-detect-server-ping.mjs` (the jf-cli and jf-config detectors also
+send a detached skill-usage report when green; off with
+`JF_AGENT_TELEMETRY_DISABLE=1`) — and the purely diagnostic `node
 "${CLAUDE_SKILL_DIR}/scripts/jfrog-reinstall-jfrog-plugin.mjs"`,
 `jfrog-resolve-mcp-config.mjs --harness`, `node
 "${CLAUDE_SKILL_DIR}/scripts/jfrog-ai-governance-config.mjs" get`/`list`
 (`list` is read-only; `get` only migrates an old `setup.json` in place),
+`node "${CLAUDE_SKILL_DIR}/scripts/jfrog-telemetry.mjs" report jfrog-init start`
+(prints nothing; starts a detached usage report of this skill's start),
 `npx --version`, and `uname`. It does
 **not** cover:
 

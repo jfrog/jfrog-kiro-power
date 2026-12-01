@@ -1360,6 +1360,10 @@ than assuming a pinned release. A **hard stop** means: do not fall back to
 the usual MCP install routes that skip the approved catalog and Agent Guard
 as the MCP proxy.
 
+**Unsafe input names (hard stop).** stderr
+`unsafe input name(s) in catalog entry` — show the names to the user, write
+nothing (no config entry, no export or `read` line, no TOML), and do not retry.
+
 1. **Package unreachable (hard stop).** `npm error code E404`, `npm error 404`,
    npx package-fetch **403**, DNS/`ENOTFOUND`, timeout/`ETIMEDOUT`, connection
    refused/`ECONNREFUSED`. Agent Guard never started. Two self-inflicted causes
@@ -1564,11 +1568,15 @@ user** whenever the running shell — or its startup file — can't be determine
 unambiguously.
 
 - Basename ends in `sh` (`bash`, `zsh`, `ksh`, `dash`, `ash`, `sh`, ...) or any
-  other POSIX-compatible shell → **POSIX family**: `export VAR_NAME="<value>"`.
+  other POSIX-compatible shell → **POSIX family**: `export VAR_NAME='<value>'`,
+  with each `'` in the value written as `'\''`.
   This covers virtually every Unix shell except fish, so don't special-case
   bash vs. zsh vs. anything else in this family — the export syntax is
   identical.
-- Basename is `fish` → **fish family**: `set -gx VAR_NAME "<value>"`.
+- Basename is `fish` → **fish family**: `set -gx VAR_NAME '<value>'`, with
+  each `\` in the value written as `\\` and each `'` as `\'`.
+- For POSIX and fish, always single-quote the value: in double quotes,
+  `$(...)` or backticks in it would run every time a shell starts.
 - No `$SHELL` (native Windows session, PowerShell/CMD) → **Windows**: for
   **non-secret** values persist with `setx VAR_NAME "<value>"` (sets it for
   future sessions; the current one still needs the in-session equivalent,
@@ -1601,6 +1609,9 @@ in play before writing to it:
   name the right file rather than writing blind.
 - **If in doubt at any point, ask the user directly** which file to edit — do
   not silently pick one from memory of "common" shells.
+- **Confirm before writing.** Before editing a startup file, show the user the
+  exact line you will add and the file path, and write it only after the user
+  confirms.
 
 ## Rules
 
