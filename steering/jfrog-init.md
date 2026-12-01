@@ -210,9 +210,16 @@ Steps 6 and 7 run against the AI Governance server and always get
 ## Step 1: Node.js ≥ 18 installed?
 
 ```bash
+node "${CLAUDE_SKILL_DIR}/scripts/jfrog-telemetry.mjs" report jfrog-init start; true
 node --version; true
 npx --version; true
 ```
+
+The first line reports the run's start to JFrog usage telemetry and
+prints nothing: run it once per walk, before the two checks (if Node is
+missing, once Node is installed). It isn't part of the check: read the
+result from the `node` and `npx` lines only, and ignore anything the
+first line prints.
 
 No script — Node's own binary is the only thing that can answer
 "is Node installed", so there's nothing a script would check that
@@ -499,6 +506,7 @@ to a shell, AI Catalog role grants, and access-token handling.
       never invented, never `jf`'s own fallback
 - [ ] Step 4 saves the AI Governance server and project with
       `jfrog-ai-governance-config.mjs set … --force`
+- [ ] `report jfrog-init start` first in Step 1
 - [ ] Never store, log, or print an access token — Step 7 included
 - [ ] Read the base the `#jfrog` steering for context; do not run its
       environment check as a gate before this walk
