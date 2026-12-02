@@ -17,7 +17,7 @@ import {
 } from './validate.mjs';
 import { installAdditive, resolveKiroDest, expandHome, provisionMcp, resolvePlatformUrl } from './install-cli.mjs';
 import { execFileSync } from 'node:child_process';
-import { chmodSync } from 'node:fs';
+import { chmodSync, cpSync } from 'node:fs';
 import { installScripts } from './install-scripts.mjs';
 import {
   rewriteRefPointers,
@@ -154,8 +154,8 @@ test('installAdditive copies all skills into <dest> and does not write steering'
   assert.ok(!existsSync(join(dest, 'steering')), 'CLI install must NOT create a steering/ dir');
 });
 
-// The skills' usage telemetry reads <dest>/skills/.jfrog-plugin-version as the plugin version (ASP-70).
-test('installAdditive writes the version marker only when given a version', async () => {
+// The skills' usage telemetry reads <dest>/skills/.jfrog-plugin-version as the plugin version.
+test('installAdditive writes the version marker only when given a version, and drops a stale one', async () => {
   const marker = (dest) => join(dest, 'skills', '.jfrog-plugin-version');
   const withVersion = mkdtempSync(join(tmpdir(), 'kiro-additive-version-'));
   await installAdditive({ skillsSrc, dest: withVersion, version: '0.1.11' });
@@ -164,6 +164,12 @@ test('installAdditive writes the version marker only when given a version', asyn
   const without = mkdtempSync(join(tmpdir(), 'kiro-additive-noversion-'));
   await installAdditive({ skillsSrc, dest: without });
   assert.ok(!existsSync(marker(without)), 'no version -> no marker');
+
+  await installAdditive({ skillsSrc, dest: withVersion });
+  assert.ok(!existsSync(marker(withVersion)), 'a re-install without a version drops the old marker');
+
+  await installAdditive({ skillsSrc, dest: withVersion, version: 12 });
+  assert.ok(!existsSync(marker(withVersion)), 'a non-string version writes no marker');
 });
 
 test('installAdditive is idempotent (re-run -> byte-identical files)', async () => {
@@ -312,8 +318,7 @@ function withFakeKiroCli(fn) {
   return fn(bin);
 }
 
-function runBootstrap(extraEnv, bin) {
-  const cwd = mkdtempSync(join(tmpdir(), 'bootstrap-cwd-'));
+function runBootstrap(extraEnv, bin, cwd = mkdtempSync(join(tmpdir(), 'bootstrap-cwd-'))) {
   return execFileSync('bash', ['-c', `bash ${join(repoRoot, 'scripts', 'bootstrap-cli.sh')} --workspace 2>&1`], {
     cwd,
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, KIRO_POWER_SRC: repoRoot, ...extraEnv },
@@ -339,6 +344,32 @@ test('bootstrap-cli.sh resolves JFROG_PLATFORM_URL with the same rules as instal
 
     const emptyHost = runBootstrap({ JFROG_PLATFORM_URL: 'https://' }, bin);
     assert.doesNotMatch(emptyHost, /jfrog -> /, 'an empty host must be rejected');
+  });
+});
+
+// Both installers, end to end with --workspace: the marker holds package.json's version, and a
+// re-install from a source without package.json drops it and says so.
+test('both installers write the version marker from package.json and drop a stale one', () => {
+  const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+  const noPackageJson = mkdtempSync(join(tmpdir(), 'kiro-src-nopkg-'));
+  cpSync(join(repoRoot, 'skills'), join(noPackageJson, 'skills'), { recursive: true });
+  const runNode = (src, cwd) =>
+    execFileSync(process.execPath, [join(repoRoot, 'scripts', 'install-cli.mjs'), '--workspace'], {
+      cwd,
+      env: { ...process.env, KIRO_POWER_SRC: src, JFROG_PLATFORM_URL: '' },
+      encoding: 'utf8',
+    });
+  withFakeKiroCli((bin) => {
+    const runSh = (src, cwd) => runBootstrap({ KIRO_POWER_SRC: src, JFROG_PLATFORM_URL: '' }, bin, cwd);
+    for (const [name, run] of [['install-cli.mjs', runNode], ['bootstrap-cli.sh', runSh]]) {
+      const cwd = mkdtempSync(join(tmpdir(), 'kiro-marker-e2e-'));
+      const marker = join(cwd, '.kiro', 'skills', '.jfrog-plugin-version');
+      run(repoRoot, cwd);
+      assert.equal(readFileSync(marker, 'utf8'), `${version}\n`, `${name}: marker holds package.json's version`);
+      const out = run(noPackageJson, cwd);
+      assert.ok(!existsSync(marker), `${name}: a re-install without package.json drops the old marker`);
+      assert.match(out, /version\s+marker skipped/, `${name}: says the marker was skipped`);
+    }
   });
 });
 
