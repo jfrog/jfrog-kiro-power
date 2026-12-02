@@ -43,8 +43,11 @@ export function resolveKiroDest({ workspace, cwd = process.cwd(), env = process.
 }
 
 // Copy every skill dir under skillsSrc into <dest>/skills (replacing each dir). Idempotent: a re-run
-// yields identical files. Returns the skill names it wrote.
-export async function installAdditive({ skillsSrc, dest }) {
+// yields identical files. Returns the skill names it wrote. With a version, also writes it to
+// <dest>/skills/.jfrog-plugin-version: the skills' usage telemetry reads it as the plugin version
+// (the same marker the JetBrains plugin writes in ~/.junie/skills). Without one, an older marker is
+// removed, so the new skills never report an old version.
+export async function installAdditive({ skillsSrc, dest, version }) {
   const skillsDest = path.join(dest, 'skills');
 
   const skills = (await fs.readdir(skillsSrc, { withFileTypes: true }))
@@ -57,6 +60,9 @@ export async function installAdditive({ skillsSrc, dest }) {
     await fs.rm(to, { recursive: true, force: true });
     await fs.cp(path.join(skillsSrc, name), to, { recursive: true });
   }
+  const marker = path.join(skillsDest, '.jfrog-plugin-version');
+  await fs.rm(marker, { force: true });
+  if (typeof version === 'string' && version) await fs.writeFile(marker, `${version}\n`);
 
   return { skills, skillsDest };
 }
@@ -129,8 +135,17 @@ async function main() {
   }
 
   console.log(`Installing skills -> ${path.join(dest, 'skills')}`);
-  const { skills } = await installAdditive({ skillsSrc, dest });
+  // The source's package.json (this checkout, the npx package or KIRO_POWER_SRC) holds the version.
+  // Without one (missing or unreadable), the install goes on without the version marker.
+  const { version } = await fs
+    .readFile(path.join(skillsSrc, '..', 'package.json'), 'utf8')
+    .then((text) => JSON.parse(text) ?? {})
+    .catch(() => ({}));
+  const { skills } = await installAdditive({ skillsSrc, dest, version });
   for (const name of skills) console.log(`  skill     ${name} -> ${path.join(dest, 'skills', name)}`);
+  if (typeof version !== 'string' || !version) {
+    console.log(`  version   marker skipped — no "version" in ${path.join(skillsSrc, '..', 'package.json')}`);
+  }
 
   const mcpScope = workspace ? 'workspace' : 'global';
   const mcpResult = provisionMcp({

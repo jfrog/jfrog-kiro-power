@@ -80,6 +80,16 @@ for d in "$SRC"/skills/*/; do
   cp -R "$d" "$SKILLS_DEST/$name"
   echo "  skill     $name"
 done
+# The plugin version, for the skills' usage telemetry (as install-cli.mjs writes it). package.json is
+# indented by two spaces, so this matches only its top-level "version".
+VERSION="$(sed -nE 's/^  "version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$SRC/package.json" 2>/dev/null | head -1 || true)"
+# Without one, an older marker is removed, so the new skills never report an old version.
+rm -f "$SKILLS_DEST/.jfrog-plugin-version"
+if [ -n "$VERSION" ]; then
+  printf '%s\n' "$VERSION" > "$SKILLS_DEST/.jfrog-plugin-version"
+else
+  echo "  version   marker skipped — no top-level \"version\" in $SRC/package.json"
+fi
 
 # Register the JFrog MCP entry. URL resolved now (kiro-cli may not expand ${VAR} at runtime).
 # KIRO_HOME expanded so kiro-cli reads from the right directory when it was given as ~/...

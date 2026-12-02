@@ -226,10 +226,10 @@ Once configured, interact with the JFrog plugin through natural language. Exampl
 ## Uninstall
 
 ```bash
-rm -rf ~/.kiro/skills/jfrog*
+rm -rf ~/.kiro/skills/jfrog* ~/.kiro/skills/.jfrog-plugin-version
 ```
 
-Every JFrog skill dir is `jfrog*`-prefixed, so this leaves your other skills untouched. If you installed with a custom `KIRO_HOME`, use `rm -rf "$KIRO_HOME/skills/jfrog*"` instead.
+Every JFrog skill dir is `jfrog*`-prefixed, so this leaves your other skills untouched. `.jfrog-plugin-version` records the installed version for the skills' usage reporting. If you installed with a custom `KIRO_HOME`, use `rm -rf "$KIRO_HOME"/skills/jfrog* "$KIRO_HOME/skills/.jfrog-plugin-version"` instead.
 
 ---
 
