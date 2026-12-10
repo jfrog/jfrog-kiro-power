@@ -223,6 +223,47 @@ Once configured, interact with the JFrog plugin through natural language. Exampl
 
 ---
 
+## Telemetry
+
+Some JFrog skills report a small usage event while they run, so JFrog can see which skills
+are used and where a run stops. Today `jfrog-init` and `jfrog-setup-package-managers`
+report. This is separate from JFrog CLI usage reporting; each has its own switch.
+
+**When it runs.** When a reporting skill starts, as it passes its main steps, and when it
+ends, sometimes by having the agent run one short command
+(`node …/scripts/jfrog-telemetry.mjs report …`). The event is sent from a hidden background
+process that never delays the agent and prints nothing.
+
+**What it sends.** What sent it (for example, a skill) and its name, its progress and
+outcome, a random run ID, a random install ID (one per OS user), the coding agent, the
+skills and plugin versions, and the OS family. When the event goes to the JFrog endpoint
+below, it also carries your JFrog Platform's host name (without the port), if there is one.
+It does not send prompts, code, file paths, usernames, emails or tokens. When the JFrog CLI
+has a server for your JFrog Platform, the event is sent through it with that server's
+sign-in, and your JFrog Platform stores a hashed user ID with it.
+
+**Where it goes.** Your JFrog Platform first (`telemetry.jpdUrl` in
+`~/.jfrog/agents-conf.json`, `JFROG_URL`, `JF_URL`, or the JFrog CLI default server). If
+none is found, or your JFrog Platform can't be reached or turns the event away (other than
+with 400, 413, 422 or 429, which drop it), it goes to a JFrog endpoint in the EU
+(`https://pluginmetrics.jfrog.io`). The anonymous send honors `HTTPS_PROXY` and
+`NO_PROXY`.
+
+**Local files.** `~/.jfrog/telemetry/` (install ID, run ID and backoff state) and
+`~/.jfrog/logs/agent-hooks.log`. An event that can't be sent is dropped. In an agent's
+sandbox that blocks writes to `~/.jfrog`, it waits instead in a per-user temp folder
+(`jfrog-telemetry-<uid>`; at most 200, up to 30 days). This plugin doesn't send that folder
+itself: a JFrog plugin with session hooks on the same machine (Claude Code, Cursor, VS Code
+or Codex) sends it at its session start; otherwise it stays until the OS clears its temp
+files.
+
+**Turn it off.** Set any one of `JF_AGENT_TELEMETRY_DISABLE=1`, `DO_NOT_TRACK=1` (any value
+except empty, `0` or `false` also works), or `"telemetry": { "enabled": false }` in
+`~/.jfrog/agents-conf.json`. With telemetry off, no event is sent and no background process
+starts.
+
+---
+
 ## Uninstall
 
 ```bash
