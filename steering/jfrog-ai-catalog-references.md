@@ -15,7 +15,7 @@ List-all and versions go through the **Agent Guard**.
 ## List plugins (page through the catalog)
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-agent-plugins --project "<PROJECT>" [--name <PATTERN>] --server "<SERVER_ID>" [--page-size <N>] [--cursor <C>] [--format json]
 ```
 
@@ -79,7 +79,7 @@ line instead:
 ## A plugin's versions and hosting repos
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-agent-plugin-versions --project "<PROJECT>" --agent-plugin "<slug>" --server "<SERVER_ID>" [--page-size <N>] [--cursor <C>] [--format json]
 # JSON: versions[].version, versions[].locations[].repoKey (page through with cursor like above)
 ```
@@ -109,7 +109,7 @@ path — see *List a repo's skills* for when it's appropriate to use.
 ## List skills (page through the catalog)
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-skills --project "<PROJECT>" --allowed-only [--name <PATTERN>] --server "<SERVER_ID>" [--page-size <N>] [--cursor <C>] --format json
 ```
 
@@ -200,7 +200,7 @@ for the repo step. That query itself can span multiple pages (see below); "the
 same result" means the one fully-paged, merged result, not a single HTTP call.
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-skill-versions --project "<PROJECT>" --skill "<slug>" --allowed-only --server "<SERVER_ID>" [--cursor <C>] --format json
 # JSON: versions[].version, versions[].locations[].repoKey, versions[].locations[].allowStatus, exhausted, cursor
 ```
@@ -332,7 +332,7 @@ the plugin lives in only one repo. So **the first install step is always** to lo
 up where the slug is hosted with the Agent Guard:
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-agent-plugin-versions --project "<PROJECT>" --agent-plugin "<slug>" --server "<SERVER_ID>" --format json
 # read versions[].version and versions[].locations[].repoKey
 ```
@@ -508,7 +508,7 @@ it, even when the skill lives in only one repo. Resolve both values from this
 one Agent Guard query:
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --list-skill-versions --project "<PROJECT>" --skill "<slug>" --allowed-only --server "<SERVER_ID>" [--cursor <C>] --format json
 # read versions[].version, versions[].locations[].repoKey, versions[].locations[].allowStatus, exhausted, cursor
 ```
@@ -1075,7 +1075,7 @@ in this order:
    *Prerequisites* in `../SKILL.md`):
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --provision-agent-plugins-repository --project "<PROJECT>" --server "<SERVER_ID>" [--format json]
 ```
 
@@ -1287,7 +1287,7 @@ order:
    *Prerequisites* in `../SKILL.md`):
 
 ```bash
-npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard \
+npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
   --provision-skills-repository --project "<PROJECT>" --server "<SERVER_ID>" [--format json]
 ```
 
