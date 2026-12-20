@@ -12,7 +12,7 @@ description: "Deep reference material for the jfrog-mcp-management skill (API pa
 
 Reference for the Install and List flows of the `jfrog-mcp-management` skill.
 Read this before running any
-`npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard` command
+`npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0` command
 (`--list-available`, `--inspect`, `--login`).
 
 Terminology used throughout these skills:
@@ -37,10 +37,15 @@ the two can be the same host or different ones, and neither is derived from
 the other.
 
 Canonical invocation (every catalog / login command; never omit `--registry`):
-`npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard`
+`npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard@1.35.0`
 
 `@jfrog/agent-guard` is not published to the public npm registry; resolve it
 with `--registry <REGISTRY_URL>` above rather than the default npm registry.
+
+E404 / `ETARGET` for a pinned Agent Guard version (the package spec ends in `@`
+and a version) → the registry (`JFROG_AGENT_GUARD_REPO` if set) does not have
+that version yet; ask your admin to make it available. This is a hard stop
+(see the package-unreachable bucket in key-rules-and-troubleshooting.md).
 
 ## Pre-flight (applies to every agent guard command — `--list-available`, `--inspect`, `--login`)
 
@@ -115,7 +120,7 @@ If either value is still unknown, STOP — do NOT run the command with guesses.
 # Harness: Claude Code
 
 Claude Code-specific config for the `jfrog-mcp-management` skill. Read this
-together with harness-common.md (shared entry shape and
+together with harness-common.md (shared entry rules and
 success criterion). You reached this file because the harness is Claude Code
 (`CLAUDECODE` / `CLAUDE_CODE_ENTRYPOINT`).
 
@@ -140,12 +145,49 @@ Plain `${VAR_NAME}`, resolved from the shell that launched Claude Code. For
 launching shell (see persisting-env-vars.md); values
 are picked up on next launch. Never write a raw secret — always `${VAR}`.
 
+## Full entry shape
+
+The Agent Guard entry. Copy it byte for byte: same argument tokens, same order,
+same `_JF_ARGS`, and the same `@jfrog/agent-guard@1.35.0`. Fill in the `<...>`
+values, and add one `env` line for each required input, written as "Value
+reference" above says (`"Bearer ${TOKEN}"` for a Bearer header). The version is fixed because admins allow this exact command in
+managed settings (`allowedMcpServers` → `serverCommand`); any other version or
+token order does not match, and Claude Code hides the server.
+
+```json
+{
+  "mcpServers": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard@1.35.0",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<ENV_VAR_OR_HEADER_NAME>": "${<ENV_VAR_OR_HEADER_NAME>}"
+      }
+    }
+  }
+}
+```
+
+**Registry override:** if `JFROG_AGENT_GUARD_REPO` is set, `<REGISTRY_URL>` is
+that value, so the entry's registry will not match an admin allowlist written
+for the default registry. Keep the override, and warn the user that Claude
+Code hides the server unless their admin allows that registry.
+
 ## Gateway entry shape
 
 Use this shape ONLY when Step 2's `--inspect` output carried
 `routing.target: "gateway"` and a non-empty `routing.url`. In every other case,
 whatever the output looked like, write the Agent Guard entry from
-harness-common.md instead, exactly as you would if this
+**Full entry shape** above instead, exactly as you would if this
 section did not exist. Never infer this from a URL that looks like a Gateway
 URL.
 
@@ -180,10 +222,27 @@ URL.
 
 ## Enable
 
-Pre-approve to skip the per-server prompt: edit
-`<cwd>/.claude/settings.local.json` (create as `{}` if missing) — remove the
-package from `disabledMcpjsonServers`, add it to `enabledMcpjsonServers`.
-Team-wide (committed): write the same arrays to `<cwd>/.claude/settings.json`.
+Only for an entry written to the project `.mcp.json`: `enabledMcpjsonServers`
+approves only project `.mcp.json` entries. A user-scope entry (`~/.claude.json`)
+needs no pre-approval, so skip this section for it.
+
+Pre-approval skips the per-server prompt. Ask the user first, with exactly
+these choices: **Yes, just me** / **Yes, team-wide** / **No**, whether to
+pre-approve `<spec.packageName>`; edit nothing before they answer.
+
+- **No** → write nothing. Claude Code asks on relaunch, unless an existing
+  approval already covers this name (see
+  [Approval / stuck-state precedence](#approval--stuck-state-precedence)).
+- **Yes, just me** → edit `<cwd>/.claude/settings.local.json` (create as `{}`
+  if missing): remove the package from `disabledMcpjsonServers`, add it to
+  `enabledMcpjsonServers`.
+- **Yes, team-wide** → make the same edit in the team-wide (committed)
+  `<cwd>/.claude/settings.json`.
+- After writing, tell the user the undo for what this run changed only: if
+  this run added the name to `enabledMcpjsonServers`, remove it from there; if
+  this run removed it from `disabledMcpjsonServers`, put it back. If the name
+  was already approved in that file, there is nothing to undo; say so.
+
 If the write fails (permissions, missing dir), continue — the user approves the
 prompt on relaunch.
 
@@ -213,6 +272,57 @@ Empty tool list: not success, not a diagnosis — follow
 [Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
+## Blocked by managed settings
+
+If an MCP is missing from `claude mcp list` / `/mcp`, or adding it fails with
+`Cannot add MCP server "<n>": not allowed by enterprise policy`, an admin policy
+may block it. A missing entry can also be pending approval (Claude Code asks on
+relaunch) or a JSON parse error (an undefined `${VAR}` in the entry): check
+those two first. Do not decide why the MCP is blocked. Tell the user:
+
+1. Type `/jfrog-migrate-mcps`. It secures the MCPs it can with JFrog Agent
+   Guard, after they agree. Do not try to run it yourself: it starts only when
+   the user types it.
+2. If it reports nothing to change for this MCP, or the MCP is still missing
+   after a restart, read the entry again and pick one case:
+   - **Its `args` run `@jfrog/agent-guard@1.35.0`:** ask the admin to allow it
+     in managed settings (`allowedMcpServers`). Send the entry's `command`
+     followed by its `args`, in two forms, the plain one and the
+     `--source plugin` one, copied from the entry, not from this example. The
+     admin's `--server` and registry must be the entry's.
+
+     ```json
+     [
+       { "serverCommand": ["npx", "--yes", "--registry", "<REGISTRY_URL>", "@jfrog/agent-guard@1.35.0", "--server", "<SERVER_ID>"] },
+       { "serverCommand": ["npx", "--yes", "--registry", "<REGISTRY_URL>", "@jfrog/agent-guard@1.35.0", "--server", "<SERVER_ID>", "--source", "plugin"] }
+     ]
+     ```
+
+   - **It has a `url` (the Gateway entry shape):** ask the admin to allow
+     `{ "serverUrl": "<the entry's url>" }`.
+   - **Anything else** (no Agent Guard, another Agent Guard version, or an
+     entry migrate does not read, such as a local-scope one): never send it to
+     the admin. Offer to reinstall the MCP with this skill (Install), which
+     writes the entry above, and start it only if the user says yes; if the MCP
+     is not in the catalog, the user asks the admin to approve it in the JFrog
+     AI Catalog.
+
+## Remove cleanup
+
+Only when you deleted the entry from the project `.mcp.json` and no entry with
+that name is left there. `enabledMcpjsonServers` approves only project
+`.mcp.json` entries, so a user-scope removal needs no cleanup. Run it last,
+after Remove step 3 (the restart instruction), so a No or a stop here never
+leaves a cached token behind or skips the restart.
+
+1. If `<cwd>/.claude/settings.local.json` lists the name in
+   `enabledMcpjsonServers`, ask the user (Yes/No) before you remove it.
+2. If `<cwd>/.claude/settings.json` (team-shared, committed to git) lists it,
+   ask again, separately, and edit it only on an explicit yes.
+
+On No, leave that file as it is. Remove only this name; leave every other name
+in place.
+
 ## Approval / stuck-state precedence
 
 If a server "still appears approved (or won't go away)", approval state lives in
@@ -237,7 +347,7 @@ a JSON parse failure (undefined `${VAR}`) or an `allowedMcpServers` /
 # Harness: OpenAI Codex
 
 Codex-specific config for the `jfrog-mcp-management` skill. Read this together
-with harness-common.md (shared entry shape and success
+with harness-common.md (shared entry rules and success
 criterion). You reached this file because the harness is Codex (`CODEX_SANDBOX`
 / `CODEX_THREAD_ID` / `CODEX_CI`). This targets the Codex CLI / IDE extension,
 which all share the same `config.toml`.
@@ -449,7 +559,7 @@ Kiro are **not** detected by the script. Each row's signal is **self-contained a
 non-overlapping**, so detection does not depend on evaluation order. The VS
 Code harness file targets the **VS Code editor** (Copilot MCP support), not
 the standalone GitHub Copilot terminal CLI — the CLI (`COPILOT_CLI`) has no
-editor UI or `mcp.json`, so it falls through to the Fallback section.
+editor UI or `mcp.json`, so it falls through to harness-fallback.md.
 
 1. Run `node "<skill_path>/~/.kiro/jfrog-scripts/jfrog/check-environment.mjs"` and parse `tool=<name>` from
    the User-Agent line. When `tool` is `claude` or `cursor`, that matches the
@@ -460,7 +570,7 @@ editor UI or `mcp.json`, so it falls through to the Fallback section.
 2. Otherwise other `tool` values, `unknown`, or a missing `tool` are not enough
    — **match this table**. Use how your system prompt identifies you plus any
    environment variables that matching row lists. If row matches → open that file.
-   Unsure → step 3. Sure none apply → Fallback.
+   Unsure → step 3. Sure none apply → harness-fallback.md.
 3. If detection is still not conclusive, ASK the user which agent/editor they
    are in — do not guess, and do not read multiple harness files.
 
@@ -474,49 +584,26 @@ editor UI or `mcp.json`, so it falls through to the Fallback section.
 | Kiro | Your system prompt / system instructions identify you as **Kiro** (Kiro IDE / `kiro-cli`). | harness-kiro.md |
 | Junie | Your system prompt / system instructions identify you as **Junie** (JetBrains IDE panel / Junie CLI). | harness-junie.md |
 | VS Code editor | `TERM_PROGRAM=vscode` **and `TERM_PROGRAM` is not `kiro`** **and no `CURSOR_*` var is set** **and no `OPENCODE` var is set** **and no `CODEX_*` var is set** **and no `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT` var is set** **and no `GEMINI_CLI` / `GOOSE_TERMINAL` / `COPILOT_CLI` var is set** **and** your system prompt / system instructions do **not** identify you as Devin, Kiro, or Junie | harness-vscode.md |
-| anything else | none of the above | **Fallback** section below — no harness file exists |
+| anything else | none of the above | harness-fallback.md |
 
 Once you know your harness, use ONLY these fields from its file: `Config files`
-(path + scope), `Top-level key`, `Value reference` (env/secret syntax), `Enable`,
-`Restart`, `List installed`, `Verify`. Every step in SKILL.md that says "per
-harness-config" means: use the value from your one harness file.
+(path + scope), `Top-level key`, `Value reference` (env/secret syntax), `Full
+entry shape`, `Enable`, `Restart`, `List installed`, `Verify`. Every step in
+SKILL.md that says "per harness-config" means: use the value from your one harness file.
 
 ## Common — identical on every harness
 
 These do not vary; the harness file only overrides the pieces above.
 
-**The Agent Guard entry** always invokes
-`npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard` with the same
-argument tokens (in the same order) and the same `_JF_ARGS`. What varies per
+**The Agent Guard entry** is in your harness file's "Full entry shape". Copy
+it exactly: same argument tokens, same order, same `_JF_ARGS`. Fill in the
+`<...>` values, and add one `env` line for each required input, written as your
+harness file's "Value reference" says (including where a `Bearer ` prefix
+goes). Never type the Agent Guard package yourself. What varies per
 harness is **how the entry is written** — the wrapping top-level key, the
 value-reference syntax, and the entry *shape* itself (the transport field, and
-whether `command`/`args` are separate). The JSON template below is the common
-case; harnesses whose config is not JSON differ — e.g. **Codex** uses TOML with no
-`type`, and **OpenCode** merges `command`+`args` into a single `command` array — so
-**always follow your harness file's "Full entry shape" when it has one.**
-
-```json
-{
-  "<TOP_LEVEL_KEY from harness file>": {
-    "<spec.packageName>": {
-      "type": "stdio",
-      "command": "npx",
-      "args": [
-        "--yes",
-        "--registry",
-        "<REGISTRY_URL>",
-        "@jfrog/agent-guard",
-        "--server",
-        "<SERVER_ID>"
-      ],
-      "env": {
-        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
-        "<ENV_VAR_OR_HEADER_NAME>": "<value reference from harness file>"
-      }
-    }
-  }
-}
-```
+whether `command`/`args` are separate; e.g. **Codex** uses TOML with no `type`,
+and **OpenCode** merges `command`+`args` into a single `command` array).
 
 - `"type": "stdio"` always — never `"http"`, `"sse"`, or a top-level `"url"`
   (those bypass the Agent Guard) — **unless your harness file defines a
@@ -525,7 +612,7 @@ case; harnesses whose config is not JSON differ — e.g. **Codex** uses TOML wit
   That entry points at the tenant's own JFrog Platform, which applies the same
   approval and tool policy the Agent Guard would, so it is not a bypass. Every
   other remote entry remains forbidden.
-- `--yes` and `--registry <URL>` MUST precede `@jfrog/agent-guard` in `args`.
+- `--yes` and `--registry <URL>` MUST come first in `args`, before the package.
 - `--server <SERVER_ID>` is always in `args`: the AI Governance server's ID
   from agent-guard-common.md Pre-flight — never an
   MCP name, never a URL.
@@ -533,8 +620,8 @@ case; harnesses whose config is not JSON differ — e.g. **Codex** uses TOML wit
   CLI calls only (`--inspect` / `--list-available` / `--login`). In the config
   entry, project + package belong exclusively in `_JF_ARGS`:
   `project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>`.
-  - Wrong: `"args": […, "@jfrog/agent-guard", "--project", "da", "--mcp", "kubernetes-mcp-server"]`
-  - Right: `"args": […, "@jfrog/agent-guard", "--server", "<SERVER_ID>"]` with
+  - Wrong: `"args": […, "--project", "da", "--mcp", "kubernetes-mcp-server"]`
+  - Right: `"args": […, "--server", "<SERVER_ID>"]` with
     `"env": { "_JF_ARGS": "project=da&mcp=kubernetes-mcp-server", … }`
 - Never write a raw secret — always a value reference in the harness's syntax.
 - `_JF_ARGS` values are substituted raw (no URL-encoding), which is safe only
@@ -564,27 +651,13 @@ Do not invent another debug path until that section is finished.
 `~/.jfrog/jfrogmcp.conf.json` regardless of harness; removal cleanup of that
 file is the same everywhere (see SKILL.md Remove).
 
-## Fallback — harness not listed
-
-No harness file exists for this agent. Do NOT reuse another harness's path, key,
-or reference syntax. Instead:
-
-1. Find, from the harness's own documentation, its MCP config file location, the
-   top-level key of its servers map, and how it references env/secret values.
-2. Write the common Agent Guard entry above under that key, with that syntax.
-3. Enable, restart, and verify per that harness's own mechanism; confirm ≥1 tool
-   before reporting success.
-
-If you cannot determine the config location, ASK the user — writing to the wrong
-file is worse than asking.
-
 
 ## harness-cursor
 
 # Harness: Cursor
 
 Cursor-specific config for the `jfrog-mcp-management` skill. Read this together
-with harness-common.md (shared entry shape and success
+with harness-common.md (shared entry rules and success
 criterion). You reached this file because the harness is Cursor (`CURSOR_AGENT`
 / `CURSOR_CLI` / `CURSOR_TRACE_ID`).
 
@@ -608,6 +681,35 @@ launching shell (see persisting-env-vars.md); values
 are picked up on next launch. If a required `${env:VAR}` is unset the Agent
 Guard fails at startup — confirm the export before restart. Never write a raw
 secret.
+
+## Full entry shape
+
+The Agent Guard entry. Copy it exactly; fill in the `<...>` values, and add one
+`env` line for each required input, written as "Value reference" above says
+(including any `Bearer ` prefix).
+
+```json
+{
+  "mcpServers": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<ENV_VAR_OR_HEADER_NAME>": "${env:<ENV_VAR_OR_HEADER_NAME>}"
+      }
+    }
+  }
+}
+```
 
 ## Enable
 
@@ -696,7 +798,7 @@ Self-hosted (platform on your own domain):
 
 Devin-specific config for the `jfrog-mcp-management` skill (Devin CLI and
 Devin Local in Devin Desktop). Read this together with
-harness-common.md (shared entry shape and success
+harness-common.md (shared entry rules and success
 criterion). You reached this file because Step A matched **Devin**: your
 system prompt / system instructions identify you as Devin. The environment
 script does not detect Devin.
@@ -767,6 +869,35 @@ Never write a raw secret.
 `${env:…}` / `${file:…}` are for the upstream MCP's own secrets and inputs —
 never for JFrog Agent Guard credentials.
 
+## Full entry shape
+
+The Agent Guard entry. Copy it exactly; fill in the `<...>` values, and add one
+`env` line for each required input, written as "Value reference" above says
+(including any `Bearer ` prefix).
+
+```json
+{
+  "mcpServers": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<ENV_VAR_OR_HEADER_NAME>": "${env:<ENV_VAR_OR_HEADER_NAME>}"
+      }
+    }
+  }
+}
+```
+
 ## Enable
 
 Both surfaces start every server under `mcpServers` that is not marked
@@ -826,13 +957,64 @@ Do not invent another debug path until that section is finished.
   harnesses); removal cleanup of that file is the same everywhere.
 
 
+## harness-fallback
+
+# Harness: Fallback — harness not listed
+
+Config for the `jfrog-mcp-management` skill on an agent that has no harness
+file of its own. Read this together with harness-common.md
+(shared entry rules and success criterion). You reached this file because no
+row of the harness-common.md detection table matched.
+
+No harness file exists for this agent. Do NOT reuse another harness's path, key,
+or reference syntax. Instead:
+
+1. Find, from the harness's own documentation, its MCP config file location, the
+   top-level key of its servers map, and how it references env/secret values.
+2. Write the Full entry shape below under that key, with that syntax.
+3. Enable, restart, and verify per that harness's own mechanism; confirm ≥1 tool
+   before reporting success.
+
+If you cannot determine the config location, ASK the user — writing to the wrong
+file is worse than asking.
+
+## Full entry shape
+
+Copy it exactly; fill in the `<...>` values, and add one `env` line for each
+required input. `<TOP_LEVEL_KEY>` and the value reference (including any
+`Bearer ` prefix) come from the harness's own documentation (step 1).
+
+```json
+{
+  "<TOP_LEVEL_KEY>": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<ENV_VAR_OR_HEADER_NAME>": "<value reference in the harness's syntax>"
+      }
+    }
+  }
+}
+```
+
+
 ## harness-junie
 
 # Harness: Junie
 
 Junie-specific config for the `jfrog-mcp-management` skill (JetBrains IDE panel
 and the Junie CLI). Read this together with harness-common.md
-(shared entry shape and success criterion). You reached this file because Step A
+(shared entry rules and success criterion). You reached this file because Step A
 matched **Junie**: your system prompt / system instructions identify you as
 Junie. Config is the same on both surfaces.
 
@@ -883,6 +1065,36 @@ example — may not reach the server; it must be
 in Junie's own environment (set before Junie starts, see above). This is why
 JFrog credentials come from the `jf` config via `--server`.
 
+## Full entry shape
+
+The Agent Guard entry. Copy it exactly; fill in the `<...>` values, and add one
+`env` line for each required input, written as "Value reference" above says.
+Non-secret inputs are literals in `env`; secrets are never in the file (see
+Value reference).
+
+```json
+{
+  "mcpServers": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<NON_SECRET_INPUT_NAME>": "<literal value>"
+      }
+    }
+  }
+}
+```
+
 ## Enable
 
 Junie picks up `mcp.json` automatically. If a newly added server does not appear,
@@ -916,7 +1128,7 @@ troubleshooting in key-rules-and-troubleshooting.md.
   call**, same as every harness. Junie has no native prompt, so ask in plain text
   if it's unresolved.
 - Installed MCPs are ALWAYS the stdio Agent Guard entry from
-  harness-common.md — never a top-level `url` (that bypasses
+  **Full entry shape** above — never a top-level `url` (that bypasses
   the Agent Guard), even though Junie's `mcp.json` accepts `url` servers.
 - On remove, if the entry used an exported secret, tell the user they can unset
   it; never echo the value.
@@ -928,7 +1140,7 @@ troubleshooting in key-rules-and-troubleshooting.md.
 
 Kiro-specific config for the `jfrog-mcp-management` skill (Kiro IDE and
 `kiro-cli`). Read this together with harness-common.md
-(shared entry shape and success criterion). You reached this file because
+(shared entry rules and success criterion). You reached this file because
 Step A matched **Kiro**: your system prompt / system instructions identify
 you as Kiro (Kiro IDE or `kiro-cli`). The environment script does not detect
 Kiro. Config, key, and env syntax are identical on both surfaces — no need to
@@ -962,6 +1174,35 @@ Kiro also gates env var expansion: an unapproved `${VAR_NAME}` triggers a
 one-time approval popup (setting **Mcp Approved Env Vars**) before the value
 is substituted. If a server starts with the value missing, tell the user to
 approve it there.
+
+## Full entry shape
+
+The Agent Guard entry. Copy it exactly; fill in the `<...>` values, and add one
+`env` line for each required input, written as "Value reference" above says
+(including any `Bearer ` prefix).
+
+```json
+{
+  "mcpServers": {
+    "<spec.packageName>": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "--yes",
+        "--registry",
+        "<REGISTRY_URL>",
+        "@jfrog/agent-guard",
+        "--server",
+        "<SERVER_ID>"
+      ],
+      "env": {
+        "_JF_ARGS": "project=<JFROG_PROJECT_KEY>&mcp=<spec.packageName>",
+        "<ENV_VAR_OR_HEADER_NAME>": "${<ENV_VAR_OR_HEADER_NAME>}"
+      }
+    }
+  }
+}
+```
 
 ## Enable
 
@@ -1011,7 +1252,7 @@ Do not invent another debug path until that section is finished.
 # Harness: OpenCode
 
 OpenCode-specific config for the `jfrog-mcp-management` skill. Read this together
-with harness-common.md (shared entry shape and success
+with harness-common.md (shared entry rules and success
 criterion). You reached this file because the harness is OpenCode (`OPENCODE`,
 set in the environment at startup). This targets all OpenCode surfaces (TUI, CLI,
 Desktop, IDE, web) - they share one backend and the same `opencode.json`.
@@ -1151,11 +1392,11 @@ clean up. Then start a new OpenCode session so the removed server stops loading.
 # Harness: VS Code (GitHub Copilot)
 
 VS Code-specific config for the `jfrog-mcp-management` skill. Read this together
-with harness-common.md (shared entry shape and success
+with harness-common.md (shared entry rules and success
 criterion). You reached this file because the harness is the VS Code editor
 (`TERM_PROGRAM=vscode`, no `CURSOR_*` set). This targets the VS Code **editor**
 with Copilot MCP support — not the standalone GitHub Copilot terminal CLI, which
-has no `mcp.json` or editor UI and uses the Fallback path instead.
+has no `mcp.json` or editor UI and uses harness-fallback.md instead.
 
 > **VS Code differs from the others in three ways:** the top-level key is
 > **`servers`** (not `mcpServers`); the default scope is **user-level** (not
@@ -1301,13 +1542,13 @@ Reference for the Install and List flows of the `jfrog-mcp-management` skill.
   Capitalizing the brand (`@JFrog`) points at a different/nonexistent scope and
   breaks the command. Use the exact lowercase string in every command and config
   entry.
-- **`npx` arg order:** `--yes`, `--registry "<REGISTRY_URL>"`, `@jfrog/agent-guard`, then
-  agent guard flags. Canonical invocation:
-  `npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard`. Both `--yes` and
+- **`npx` arg order:** `--yes`, `--registry "<REGISTRY_URL>"`, the package, then
+  agent guard flags. One-off commands:
+  `npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard@1.35.0`. MCP
+  entries: copy your harness file's Full entry shape. Both `--yes` and
   `--registry` MUST precede the package name or `npx` falls back to the default
   registry (404) and may block on a no-TTY prompt.
-- **Always `"type": "stdio"`** pointing at
-  `npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard`, even for
+- **Always `"type": "stdio"`**: copy your harness file's entry, even for
   remote-only catalog MCPs (the agent guard proxies them). `"http"`, `"sse"`,
   or a top-level `"url"` bypass the agent guard. **One exception:** when
   `--inspect` returned `routing.target: "gateway"` with a non-empty
@@ -1332,13 +1573,13 @@ Reference for the Install and List flows of the `jfrog-mcp-management` skill.
   after Pre-flight, STOP and ask the user. NEVER invent or
   guess JFrog project keys or server IDs.
 - Package name MUST come from the catalog (`--inspect` / `--list-available`).
-  NEVER guess. NEVER install MCPs outside the agent guard. NEVER use
+  NEVER guess. This skill installs MCPs through Agent Guard. NEVER use
   Fetch/WebFetch for catalog calls.
 - **Non-zero Agent Guard exit → classify, never invent a fallback install.**
   Retryable fingerprints retry; catalog miss → List; **any other stderr is a
   hard stop** (show it, do not retry, do not fall back to the usual MCP install
   routes that skip the approved catalog and Agent Guard as the MCP proxy). See
-  [Classify npx @jfrog/agent-guard failures](#classify-npx-jfrogagent-guard-failures).
+  [Classify Agent Guard failures](#classify-agent-guard-failures).
 - NEVER pipe a catalog command through `python3`, and NEVER capture it with
   `2>&1` — `npx`/`npm` writes progress to stderr, which corrupts the output
   stream. For `--list-available` present the compact TSV it prints; for
@@ -1349,14 +1590,14 @@ Reference for the Install and List flows of the `jfrog-mcp-management` skill.
   `${VAR_NAME}`. NEVER show tokens / API keys.
 - NEVER try another JFrog server; every command uses the AI Governance server.
 
-## Classify npx @jfrog/agent-guard failures
+## Classify Agent Guard failures
 
 Show the error verbatim. Ignore `npm warn` noise — except `npm warn invalid
 config registry=…`, which names the cause of a self-inflicted E404. Match
 **one** bucket from stderr. Fingerprints below are the live strings; if a
-match fails, re-check
-`npx --yes --registry "<REGISTRY_URL>" @jfrog/agent-guard --version` rather
-than assuming a pinned release. A **hard stop** means: do not fall back to
+match fails, read the version from the failing command or entry: the `@x.y.z`
+in its package spec; a bare entry runs the latest published release. Do this
+rather than assuming a pinned release. A **hard stop** means: do not fall back to
 the usual MCP install routes that skip the approved catalog and Agent Guard
 as the MCP proxy.
 
@@ -1368,11 +1609,14 @@ nothing (no config entry, no export or `read` line, no TOML), and do not retry.
    npx package-fetch **403**, DNS/`ENOTFOUND`, timeout/`ETIMEDOUT`, connection
    refused/`ECONNREFUSED`. Agent Guard never started. Two self-inflicted causes
    look identical to a real outage, so rule both out first: (a) `--yes` and
-   `--registry <REGISTRY_URL>` must precede `@jfrog/agent-guard`, and (b)
+   `--registry <REGISTRY_URL>` must come first, before the package, and (b)
    `<REGISTRY_URL>` must be substituted with a real URL — npm discards an
    invalid `--registry` value, falls back to the default registry, and returns
    the same E404, so compare it against the URL npm reports contacting. Fix and
-   retry if either is wrong. Otherwise tell the user the registry could not be
+   retry if either is wrong. E404 / `ETARGET` for a pinned Agent Guard version
+   (the package spec ends in `@` and a version) → the registry
+   (`JFROG_AGENT_GUARD_REPO` if set) does not have that version yet; ask your
+   admin to make it available. Otherwise tell the user the registry could not be
    reached, point them at [Troubleshooting](#troubleshooting) (proxy/VPN,
    blocked or wrong registry, curation policy), and **stop**.
 2. **Catalog miss (retry via List).** `not found in curated list` — the catalog
@@ -1444,9 +1688,8 @@ Steps:
    - **OAuth (remote)** — re-run `--login`.
    - **Static-token (remote)** — this harness's **Value reference** is set.
    - **Local (stdio)** — spawn/runtime error.
-   Last resort: run the same command as the config entry in a terminal
-   (`npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard` plus that
-   entry's `--server` / `_JF_ARGS`, with `JF_AGENT_GUARD_LOG_LEVEL=debug`).
+   Last resort: run the entry's exact `command` + `args` + `env` from the
+   config in a terminal, with `JF_AGENT_GUARD_LOG_LEVEL=debug`.
    This is an MCP stdio process — it will block until you stop it. Read
    stderr. Do not start by writing a wrapper script.
 
@@ -1471,7 +1714,10 @@ row in harness-common.md.
   `JF_AGENT_GUARD_LOG_LEVEL=debug` exported and read the single eligibility
   record it prints. Never paste an access token from that output.
 - **Configured server missing from the harness's list or Verify** —
-  rejected/pending. Re-run the enable/verify step (Install → Step 4a).
+  rejected/pending. Re-run the enable/verify step (Install → Step 4a). On
+  Claude Code, see "Blocked by managed settings" in your harness file.
+- **`Cannot add MCP server "<n>": not allowed by enterprise policy`** (Claude
+  Code) — see "Blocked by managed settings" in your harness file.
 - **MCP still appears as approved (or won't go away) after editing the config**
   — on harnesses that pre-approve via files (e.g. Claude Code), approval state
   lives in plain JSON arrays read at session start (nothing cached, so `npm
@@ -1502,8 +1748,8 @@ row in harness-common.md.
   shell and restart the agent.
 - **Network / proxy / DNS error** — outside the agent guard's scope; tell the
   user and stop. This is package-unreachable per
-  [Classify npx @jfrog/agent-guard failures](#classify-npx-jfrogagent-guard-failures)
-  — never install the MCP by any other means as a workaround. Before stopping,
+  [Classify Agent Guard failures](#classify-agent-guard-failures)
+  — this skill stops here and does not work around the error. Before stopping,
   though: in a Cursor sandbox agent a `403` on a JFrog host is the sandbox
   allowlist and has a concrete fix — see the "403 … in a Cursor sandbox agent"
   entry below.
