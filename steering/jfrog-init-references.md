@@ -194,10 +194,15 @@ This script sends no usage report: a batch run reports only Step 1's
 # Step 6 — AI Catalog reachable & entitled: mechanics and branches
 
 Two sub-checks against
-`<JPD>/ml/core/api/v1/mcp-registry/ml-projects?pageSize=1` (where
-`<JPD>` is the URL stored in `jf config` for the AI Governance server —
-this skill never uses a separate `JFROG_PLATFORM_URL` env var), both
-must pass. This step is **purely about AI Catalog access** — no
+`<JPD>/aisec/api/v1/registry/projects?pageSize=1` (where `<JPD>` is
+the URL stored in `jf config` for the AI Governance server — this skill
+never uses a separate `JFROG_PLATFORM_URL` env var), both must pass.
+When aisec doesn't serve the catalog there (a `404` or `307`, or for
+the signed-in check also another `3xx` or a `2xx` without
+`projectKeys`), the check runs against
+`<JPD>/ml/core/api/v1/mcp-registry/ml-projects?pageSize=1` instead,
+then behind `<JPD>/bridge-client` on a `404`. Any other aisec answer
+is the check's answer. This step is **purely about AI Catalog access** — no
 runtime checks (Node lives in Step 1; `uv` / `docker` are per-MCP
 concerns, not this skill's).
 
@@ -242,8 +247,9 @@ which is a genuine setup problem (Exit 3).
 - **Exit 4 (not entitled)** → catalog is reachable but the authed probe
   returned `403`. **Non-blocking** — proceed to the Final Summary, with
   the same line as Exit 1 (`catalogReason:
-  "not_entitled"`). The detector's `detail` names the specific endpoint
-  path (`/ml/core/api/v1/mcp-registry`) and the role the admin needs to
+  "not_entitled"`). The detector's `detail` names the API it was
+  refused (`/aisec/api/v1/registry`, or `/ml/core/api/v1/mcp-registry`
+  on a JPD without aisec) and the role the admin needs to
   grant (typically "AI Catalog Read" or "Application Admin"), so the
   user can forward an actionable request rather than a shrug.
 
@@ -305,15 +311,25 @@ Skip the Node.js setup step — implementation detail, not user-facing.
 
 5. **Step 7 gets a fourth checklist line, but only when it ran** —
    nothing appears when it was skipped:
-   - **Success** — `✅ JFrog Marketplace`, plus this trailing sentence
+   - **Success** — `✅ JFrog Marketplace`, plus these trailing sentences
      after the checklist block, in this exact wording:
 
      > Added the JFrog marketplace `<marketplace-name>` to Claude Code.
      > Browse available plugins with `/plugins`, or install directly with
      > `claude plugin install <plugin>@<marketplace-name>`
+     >
+     > So git can download its plugins, your global git config now asks
+     > `jf` for `<jpd-origin>`'s credentials. To undo:
+     > `git config --global --unset-all credential.<jpd-origin>.helper`
 
    - **Red** — `⚠️ JFrog Marketplace — not registered`, and no trailing
-     sentence.
+     sentence, except when the output has a line
+     `Git credential helper left for: <jpd-origin>`. Then add, in this
+     exact wording:
+
+     > Your global git config still asks `jf` for `<jpd-origin>`'s
+     > credentials. To undo:
+     > `git config --global --unset-all credential.<jpd-origin>.helper`
 
 6. **When the AI Governance server is not the jf CLI default server**,
    add this sentence after the checklist block (after Step 7's
@@ -641,9 +657,29 @@ install methods, falling through only when one genuinely fails:
    bin directory is expected to already be on PATH. This works
    identically on macOS, Linux, and Windows, so there's no OS-specific
    branch for this plan.
+
+   **npm 12 blocks a package's install scripts by default** (an older
+   npm runs them). It then exits 0 and prints something like "1
+   package had install scripts blocked because they are not covered
+   by allowScripts: jfrog-cli-v2-jf@… (preinstall: node init.js)".
+   `jfrog-cli-v2-jf` downloads the real `jf` binary in that
+   preinstall script, so nothing
+   is downloaded: npm's `jf` shim is left pointing at a missing target,
+   `jf --version` fails, and `jfrog-detect-jf-cli.mjs` reports `jf` as
+   `broken`. npm's exit code can't tell this apart from a good install,
+   so the script goes by what `jf` does afterward: when an npm install
+   exited 0 but `jf` still isn't usable or at the required version
+   (and isn't merely shadowed by another `jf` — see Plan B), it runs the
+   same install once more with `--allow-scripts=jfrog-cli-v2-jf`. The
+   flag allows this one package's scripts for this one command only; it
+   is never saved with `npm config set`, and the first install never
+   carries it, because an older npm ignores or warns on a flag it
+   doesn't know. It's a single retry, not a loop: if `jf` still isn't
+   usable afterward, the script moves on to the next plan.
 2. **Plan B — public registry retry**: triggered whenever Plan A's `npm`
    command itself fails, *or* it exits 0 but the `jf` that resolves on
-   PATH afterward still isn't at the required version — provided that
+   PATH afterward still isn't at the required version (after Plan A's
+   `--allow-scripts` retry above, if that applied) — provided that
    stale `jf` is npm's own install and not a different, older `jf`
    earlier on PATH shadowing it. Shadowing is reported directly and
    skips straight to Plan C instead: retrying against a different
@@ -654,7 +690,10 @@ install methods, falling through only when one genuinely fails:
    `--registry=https://registry.npmjs.org/` — this one command only,
    never touching the user's saved npm config. `jfrog-cli-v2-jf` is a
    public package, so a private registry's own (possibly stale) auth
-   says nothing about whether the package itself is reachable.
+   says nothing about whether the package itself is reachable. If this
+   install exits 0 but its scripts are blocked, it gets the same
+   one-time `--allow-scripts=jfrog-cli-v2-jf` retry as Plan A, with
+   the `--registry` argument carried over.
 3. **Plan C — direct binary download**: if npm is missing, or both A
    and B failed for any other reason (observed in practice: a global
    npm prefix that requires `sudo`), downloads the first-party `jf`
@@ -680,7 +719,28 @@ install methods, falling through only when one genuinely fails:
 
 Only if all three plans fail does the script print the plain
 `npm install -g jfrog-cli-v2-jf` command and exit 1, for the user to
-diagnose and run themselves.
+diagnose and run themselves. When the one-time `--allow-scripts` retry
+ran and the install still didn't end with a working `jf` — including a
+later Plan B install failing outright — the failure line also says npm
+may be blocking the package's install scripts, that the retry didn't
+fix it, and to run
+`npm install -g jfrog-cli-v2-jf --allow-scripts=jfrog-cli-v2-jf` by hand
+to read npm's own output.
+
+**Order of attempts**, each step only if the one before it left `jf`
+unusable or out of date:
+
+1. `npm install -g jfrog-cli-v2-jf`
+2. the same install with `--allow-scripts=jfrog-cli-v2-jf` — only if
+   step 1 exited 0 (npm blocking install scripts) and `jf` isn't merely
+   shadowed on PATH
+3. the same install with `--registry=https://registry.npmjs.org/` — only
+   if the configured registry is a different one; if it exits 0 with
+   its scripts blocked, once more with `--allow-scripts` added
+4. the direct binary download (Plan C; on Windows, the PowerShell
+   command)
+5. the plain `npm install -g jfrog-cli-v2-jf` command for the user (not
+   on Windows, which already printed its PowerShell command)
 
 **Known trade-off of Plans A/B, called out in JFrog's own docs and not
 something this script can detect or fix**: if the user relies on a
@@ -1073,20 +1133,55 @@ Nowhere new. The script installs a helper at
 set) and declares the marketplace in Claude Code's config (`settings.json`
 and `plugins/known_marketplaces.json` under `CLAUDE_CONFIG_DIR`, default
 `~/.claude`) with a `headersHelper` naming that helper and the resolved
-server. Claude Code runs the helper on each marketplace and plugin fetch;
-it asks `jf` for the token at request time, so neither file nor any command
-line holds it. Discovery also goes through `jf`, so `jf`'s proxy settings apply.
+server. Claude Code sends those headers on the `marketplace.json` fetch and
+on `archive` plugin downloads only. The helper asks `jf` for the token at
+request time, so neither file nor any command line holds it. Discovery also
+goes through `jf`, so `jf`'s proxy settings apply.
+
+The AI Catalog lists each plugin as a git `url` source, which Claude Code
+clones with git, prompts off, and without those headers. So the same helper
+is also git's credential helper for this JPD's origin alone: the script
+writes one entry to the user's **global git config**, a persistent change
+outside Claude Code's config:
+
+```ini
+[credential "https://mycompany.jfrog.io"]
+	helper =
+	helper = !node \"/home/me/.jfrog/skills/marketplace-headers.mjs\" \"<server-id>\"
+```
+
+The empty `helper =` sets aside, for that origin only, the helpers git read
+before it (a keychain or credential manager), so none answers with a stale
+token and none is handed `jf`'s token to store. That covers only helpers
+read before it, so the script writes the origin's section last in the file,
+after any generic `credential.helper`, keeping the section's other keys
+(a `username`, say). Other hosts and the user's own `credential.helper` are
+untouched. A re-run replaces the entry and moves it back to the end, so the
+origin keeps one, for the latest server, even when a credential manager was
+installed after the last run. On `get` the helper prints the user and token
+(or password) `jf` holds for the server, for its own origin only. A token
+with no user in `jf`'s config (`jf` leaves it empty for a reference token)
+gets the token's own user, from `jf api /access/api/v1/tokens/me`; when that
+names none, or a password has no user, it prints nothing. `store` and
+`erase` do nothing. To remove it:
+`git config --global --unset-all credential.<origin>.helper`.
+
+If a later part of the step fails, the script puts the origin's section back
+as it was, along with Claude Code's config. If it cannot, it prints
+`Git credential helper left for: <origin>`, and the Final Summary tells the
+user how to remove it.
 
 Copies an earlier Step 7 left are removed. A token in another JFrog
 marketplace entry's URL or `Authorization` header is dropped, and an entry
 on the same JPD gets the same `headersHelper` so it still logs in. After a
-successful register, the `~/.netrc` block for this JPD's host whose password
-is the token `jf` holds is deleted; every other block stays, including one
-for this host with another password.
+successful register, and only once git has the helper, the `~/.netrc` block
+for this JPD's host whose password is the token `jf` holds is deleted; every
+other block stays, including one for this host with another password.
 
 Requirements, or the script fails red and the user adds the marketplace by hand:
 
 - `jf` on `PATH` and logged in to that server.
+- `git` on `PATH`, with a global git config it can write.
 - Claude Code 2.1.238 or later.
 - A server ID of letters, digits, `.`, `_` or `-` only.
 
@@ -1214,7 +1309,7 @@ plugin (there is no plugin-owned file for OpenCode to write to).
 | Harness      | Plugin-owned config file |
 |--------------|--------------------------|
 | Cursor       | `~/.cursor/plugins/cache/cursor-public/jfrog/<sha>/mcp.json` (glob → newest) |
-| VS Code      | `~/.vscode/agent-plugins/github.com/jfrog/vscode-plugin/plugin/.mcp.json` |
+| VS Code      | Two harnesses, two homes; both are looked up and the most recently modified file wins. **Copilot harness** (the default since VS Code 1.143): `$COPILOT_HOME/installed-plugins/<marketplace>/<plugin>/.mcp.json` or `.../installed-plugins/_direct/<source-id>/.mcp.json` (`$COPILOT_HOME` defaults to `~/.copilot`; the directory names are not fixed, so the file is recognised by holding a `jfrog` server). **Local harness** (removed in Feb 2027): `~/.vscode/agent-plugins/github.com/jfrog/vscode-plugin/plugin/.mcp.json` |
 | Claude Code  | `~/.claude/plugins/cache/<marketplace>/jfrog/<version>/.mcp.json` (glob) |
 | Codex        | `$CODEX_HOME/plugins/cache/codex-plugin/jfrog/<version>/.mcp.json` (glob → newest; `$CODEX_HOME` defaults to `~/.codex`) |
 | OpenCode     | *(no plugin-owned file — see above)* |
@@ -1552,8 +1647,9 @@ automatically and do not try a second install method.
   export` only in memory, for one `fetch` call. Step 3/4's token-based
   `jf config` path (see the `jf-config-auth-picker` section of the `#jfrog-init-references` steering) never
   touches this skill or the model at all — the user runs that command
-  themselves. Step 7 stores no token either: Claude Code asks `jf`
-  through a helper at request time; see the `marketplace-setup` section of the `#jfrog-init-references` steering.
+  themselves. Step 7 stores no token either: Claude Code, and git for
+  plugin clones, ask `jf` through a helper at request time; see
+  the `marketplace-setup` section of the `#jfrog-init-references` steering.
 
 
 ## project-picker
@@ -1777,7 +1873,8 @@ and the purely diagnostic `node
   Governance server and project to `~/.jfrog/setup.json` — see Step 4
   in `SKILL.md`)
 - `jfrog-add-claude-marketplace.mjs` (Step 7 — installs the headers helper
-  under `~/.jfrog/skills` and calls `claude plugin marketplace update`, mutating Claude Code's own
+  under `~/.jfrog/skills`, names it git's credential helper for the JPD's
+  origin in the global git config, and calls `claude plugin marketplace update`, mutating Claude Code's own
   marketplace config — see `marketplace-setup.md`). **Unlike the other
   entries in this list, this one has no prior `AskUserQuestion` consent
   step** — the harness's own approval prompt is the only gate before it
@@ -1803,8 +1900,8 @@ distinct reason: they're the five scripts in this directory that mutate
 something outside their own process (a downloaded binary made executable
 and run, the plugin's `mcp.json`, the user's own OpenCode config — the
 first mutation targeting a personal file rather than a plugin-owned one
-— the AI Governance settings, and the headers helper plus Claude Code's own
-marketplace config, respectively) rather than just reading state and
+— the AI Governance settings, and the headers helper plus the global git
+config and Claude Code's own marketplace config, respectively) rather than just reading state and
 emitting JSON.
 A prior version of this grant covered every `*.mjs` in `scripts/`
 indiscriminately — PR review on this same branch pointed out that
