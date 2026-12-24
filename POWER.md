@@ -3,7 +3,7 @@ name: "jfrog"
 displayName: "JFrog Platform"
 description: "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory. Preview Notice: This Plugin is in preview and licensed under the Apache License 2.0. For clarity: This software is provided \"as-is\" without warranty of any kind, and without support obligations or service level commitments. Behavior, APIs, conventions, and structure may change without notice between releases. JFrog makes no guarantees of backward compatibility during the preview release cycle. Use in production environments is at your own risk."
 keywords: ["jfrog", "artifactory", "artifact", "repository", "xray", "devops", "binary-management", "curation", "skills"]
-author: "JFrog"
+author: "JFrog Ltd."
 ---
 
 # JFrog Platform
