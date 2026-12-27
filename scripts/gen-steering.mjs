@@ -111,14 +111,16 @@ export function rewriteRefPointers(text, name) {
 }
 
 // Reference files link to each other by bare file name (`[x](workspace-binding.md)`), and to their own
-// skill as `../SKILL.md`. In the bundle those files are `## <file>` sections of one document, and the skill
-// is the `<name>.md` file beside it, so point the links there. Only names in `refs` are rewritten.
+// skill as `../SKILL.md`, as a link or as plain text. In the bundle those files are `## <file>` sections of
+// one document, and the skill is the `<name>.md` file beside it, so point there. Only names in `refs` are
+// rewritten; assertNoDeadRefPointers() rejects any other `.md` link.
 export function rewriteSiblingLinks(text, name, refs) {
   return text
     .replace(/\]\(([a-z0-9._-]+)\.md(#[\w-]+)?\)/gi, (m, base, anchor) =>
       refs.includes(`${base}.md`) ? `](${anchor || `#${base}`})` : m
     )
-    .replace(/\]\(\.\.\/SKILL\.md(#[\w-]+)?\)/g, (_m, anchor = '') => `](${name}.md${anchor})`);
+    .replace(/\]\(\.\.\/SKILL\.md(#[\w-]+)?\)/g, (_m, anchor = '') => `](${name}.md${anchor})`)
+    .replace(/`\.\.\/SKILL\.md`/g, `the \`#${name}\` steering`);
 }
 
 // Redirect in-skill script pointers to where install-scripts.mjs puts them
@@ -159,12 +161,17 @@ export function assertNoDeadRefPointers(fileName, text) {
   // and which literally contains the substring "scripts/gen-steering.mjs" — that's this build tool's own
   // path, not a skill's runnable script pointer.
   const body = text.replace(GEN, '');
+  // The only relative `.md` link that works is one to this skill's own steering file.
+  const ownFile = `](${fileName.replace(/(?:-references)?\.md$/, '')}.md`;
+  const mdLinks = [...body.matchAll(/\]\((?!https?:)[^)\s]+\.md(?:#[^)\s]*)?\)/gi)];
   const m =
     body.match(/references\/[a-z0-9._-]+\.md/i) ||
     body.match(/`[^`\n]*references\/[^`\n]*`/i) ||
     body.match(/(?:\.\.\/)+[a-z0-9-]+\/SKILL\.md/i) ||
     body.match(/(?:\.\.\/)+[a-z0-9-]+\/scripts\/[A-Za-z0-9._-]+/i) ||
-    body.match(/(?<!jfrog-)(?:<skill_path>\/scripts\/|(?<![\w/])scripts\/)[A-Za-z0-9._-]+/);
+    body.match(/(?<!jfrog-)(?:<skill_path>\/scripts\/|(?<![\w/])scripts\/)[A-Za-z0-9._-]+/) ||
+    body.match(/(?:\.\.\/)+SKILL\.md/) ||
+    mdLinks.find(([link]) => !link.startsWith(ownFile));
   if (m) {
     throw new Error(
       `steering/${fileName}: unrewritten reference pointer "${m[0]}" — extend rewriteRefPointers()/rewriteScriptPointers() in gen-steering.mjs`

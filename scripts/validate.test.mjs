@@ -449,6 +449,7 @@ test('rewriteSiblingLinks points links between reference files at their section 
   assert.equal(link('[a](workspace-binding.md)'), '[a](#workspace-binding)');
   assert.equal(link('[a](key-rules.md#no-tools)'), '[a](#no-tools)');
   assert.equal(link('[a](../SKILL.md#blocked)'), '[a](jfrog-setup.md#blocked)');
+  assert.equal(link('see `../SKILL.md`'), 'see the `#jfrog-setup` steering');
   const untouched = '[a](other.md) [b](https://x.io/key-rules.md) [c](../jfrog/SKILL.md)';
   assert.equal(link(untouched), untouched);
 });
@@ -465,6 +466,15 @@ test('assertNoDeadRefPointers throws on a residual references/<x>.md and passes 
   assert.doesNotThrow(() =>
     assertNoDeadRefPointers('jfrog.md', 'load the `#jfrog-references` steering — all clean here')
   );
+});
+
+test('assertNoDeadRefPointers throws on a residual sibling link or ../SKILL.md, passes the rewritten forms', () => {
+  for (const dead of ['[a](missing.md)', '[a](./key-rules.md#x)', 'see `../SKILL.md`', '[a](../SKILL.md)']) {
+    assert.throws(() => assertNoDeadRefPointers('jfrog-references.md', dead), /unrewritten reference pointer/, dead);
+  }
+  for (const ok of ['[a](#key-rules)', '[a](jfrog.md#blocked)', '[a](https://x.io/key-rules.md)']) {
+    assert.doesNotThrow(() => assertNoDeadRefPointers('jfrog-references.md', ok), ok);
+  }
 });
 
 // The guard also had a blind spot: it checked cross-skill scripts/<x> pointers but never an own-skill
