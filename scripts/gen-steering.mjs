@@ -110,6 +110,17 @@ export function rewriteRefPointers(text, name) {
     .replace(/`(?:<skill_path>\/)?references\/(?:\*(?:\.md)?)?`/gi, `the \`#${name}-references\` steering`);
 }
 
+// Reference files link to each other by bare file name (`[x](workspace-binding.md)`), and to their own
+// skill as `../SKILL.md`. In the bundle those files are `## <file>` sections of one document, and the skill
+// is the `<name>.md` file beside it, so point the links there. Only names in `refs` are rewritten.
+export function rewriteSiblingLinks(text, name, refs) {
+  return text
+    .replace(/\]\(([a-z0-9._-]+)\.md(#[\w-]+)?\)/gi, (m, base, anchor) =>
+      refs.includes(`${base}.md`) ? `](${anchor || `#${base}`})` : m
+    )
+    .replace(/\]\(\.\.\/SKILL\.md(#[\w-]+)?\)/g, (_m, anchor = '') => `](${name}.md${anchor})`);
+}
+
 // Redirect in-skill script pointers to where install-scripts.mjs puts them
 // (~/.kiro/jfrog-scripts/<name>/<script>), because the Power/steering ships no skills/ tree. The skill
 // body references scripts as `<skill_path>/scripts/<file>` or bare `scripts/<file>`; both are rewritten
@@ -237,7 +248,7 @@ async function main() {
         // Rewrite cross-references AND script pointers within reference files too (e.g. a login-flow
         // reference walking through `<skill_path>/scripts/...`), so the bundle is internally consistent.
         const rendered = rewriteScriptPointers(
-          rewriteRefPointers(collapseSelfReferentialLinks(content.trim()), name),
+          rewriteRefPointers(rewriteSiblingLinks(collapseSelfReferentialLinks(content.trim()), name, refs), name),
           name
         );
         parts.push(`\n## ${r.replace(/\.md$/, '')}\n`, rendered, '');

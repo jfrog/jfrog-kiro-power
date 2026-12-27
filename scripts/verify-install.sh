@@ -14,7 +14,7 @@ echo "--------------------------------"
 # 1) jf CLI + version
 if ! command -v jf >/dev/null 2>&1; then
   echo "✗ jf CLI not found on PATH."
-  echo "  Install: https://jfrog.com/getting-started-with-jfrog-cli/  (brew install jfrog-cli)"
+  echo "  Install: https://docs.jfrog.com/integrations/docs/download-and-install-the-jfrog-cli  (brew install jfrog-cli)"
   status=1
 else
   ver="$(jf --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"

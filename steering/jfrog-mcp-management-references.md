@@ -269,7 +269,7 @@ Success: `Capabilities:` lists at least one upstream tool. Top-level `✓ connec
 alone is not success (green whenever the proxy started).
 
 Empty tool list: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Blocked by managed settings
@@ -525,7 +525,7 @@ Success: at least one **real** upstream tool (not only `enable_<slug>_tools`).
 Empty tool list: not success, not a diagnosis. Check that each `env_vars`
 name matches the catalog input `name` and is exported in the launching
 shell (see Value reference). Mismatch → fix it and start a new session.
-Then follow [Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+Then follow [Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Remove
@@ -644,7 +644,7 @@ it, then re-check. It is not an upstream tool.
    tells you to.
 
 Still no tools after that check: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 **OAuth cache (every harness):** OAuth `--login` caches tokens in
@@ -747,7 +747,7 @@ Success: at least one upstream tool from this server you can see or call, or at
 least one `*.json` in that `tools/` directory.
 
 Empty tool list: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Notes
@@ -946,7 +946,7 @@ upstream tool. A connected indicator alone is not success. Do **not** treat a
 tool list scraped from npm / GitHub docs as verification.
 
 Empty tool list: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Notes
@@ -1243,7 +1243,7 @@ Success: `/mcp` lists at least one upstream tool for the server. Connected/activ
 status alone is not success.
 
 Empty tool list: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 
@@ -1372,7 +1372,7 @@ Success: at least one **real** upstream tool (not only `enable_<slug>_tools`).
 Empty tool list: not success, not a diagnosis. Check that each
 `environment` name matches the catalog input `name` and is exported in
 the launching shell (see Value reference). Mismatch → fix it and start
-a new session. Then follow [Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+a new session. Then follow [Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Remove
@@ -1501,7 +1501,7 @@ Success: at least one upstream tool from this server is available to you.
 The server being up is not success.
 
 Empty tool list: not success, not a diagnosis — follow
-[Connected but 0 tools](key-rules-and-troubleshooting.md#connected-but-0-tools).
+[Connected but 0 tools](#connected-but-0-tools).
 Do not invent another debug path until that section is finished.
 
 ## Remove cleanup

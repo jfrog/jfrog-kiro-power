@@ -21,6 +21,7 @@ import { chmodSync, cpSync } from 'node:fs';
 import { installScripts } from './install-scripts.mjs';
 import {
   rewriteRefPointers,
+  rewriteSiblingLinks,
   rewriteScriptPointers,
   assertNoDeadRefPointers,
   collapseSelfReferentialLinks,
@@ -440,6 +441,16 @@ test('rewriteRefPointers redirects cross-skill SKILL.md pointers (with or withou
   );
   assert.match(anchored, /`#jfrog` steering/);
   assert.doesNotMatch(anchored, /SKILL\.md/);
+});
+
+test('rewriteSiblingLinks points links between reference files at their section in the bundle', () => {
+  const refs = ['workspace-binding.md', 'key-rules.md'];
+  const link = (text) => rewriteSiblingLinks(text, 'jfrog-setup', refs);
+  assert.equal(link('[a](workspace-binding.md)'), '[a](#workspace-binding)');
+  assert.equal(link('[a](key-rules.md#no-tools)'), '[a](#no-tools)');
+  assert.equal(link('[a](../SKILL.md#blocked)'), '[a](jfrog-setup.md#blocked)');
+  const untouched = '[a](other.md) [b](https://x.io/key-rules.md) [c](../jfrog/SKILL.md)';
+  assert.equal(link(untouched), untouched);
 });
 
 test('assertNoDeadRefPointers throws on a residual references/<x>.md and passes clean text', () => {
