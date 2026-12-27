@@ -716,7 +716,7 @@ plain id, confirms it is still in the project's `--allowed-only` listing, and
 only then runs `jf skills update`. That file is untrusted (a project can commit
 its own copy), so never paste a value from it into a command.
 
-With `<SERVER_ID>` and `<PROJECT>` from *Prerequisites* in `../SKILL.md`,
+With `<SERVER_ID>` and `<PROJECT>` from *Prerequisites* in the `#jfrog-ai-catalog` steering,
 run the script with network access:
 
 ```bash
@@ -789,7 +789,7 @@ known, so none of it is left to be reconstructed freehand each time.
 Presentation is not: the script hands back structured data, and you build
 the response.
 
-With `<SERVER_ID>` and `<PROJECT>` from *Prerequisites* in `../SKILL.md` (never
+With `<SERVER_ID>` and `<PROJECT>` from *Prerequisites* in the `#jfrog-ai-catalog` steering (never
 assume `default`, never invent one), run:
 
 ```bash
@@ -852,7 +852,7 @@ Always invoke via `node <path>` — never execute the file directly.
   strip that down to just "no policies apply" when relaying it.** The
   backend returns the identical empty result for "nothing here" and "you
   can't see this," with no non-admin way to tell them apart (the same
-  limitation already noted for project-key validation in `../SKILL.md`), so
+  limitation already noted for project-key validation in the `#jfrog-ai-catalog` steering), so
   the message itself names both. Present it whole; don't paraphrase it into
   a more confident-sounding claim than it makes.
 
@@ -1072,7 +1072,7 @@ in this order:
 2. **No repo given. Provision the project's plugins repository.** Use Agent
    Guard to create (or resolve, if it already exists) the project's local plugins
    repo, then publish to the returned key. This needs `<PROJECT>` (see
-   *Prerequisites* in `../SKILL.md`):
+   *Prerequisites* in the `#jfrog-ai-catalog` steering):
 
 ```bash
 npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
@@ -1242,7 +1242,7 @@ existing version and `<next>` with the next patch (for example `3.0.0` to `3.0.1
   > Publishing `<slug>` to `<repo>` on `<SERVER_ID>` failed: `<cli-error>`.
 
   On 401/403/404, follow the stop-on-error rule from the base `jfrog` skill
-  (see *Prerequisites* in `../SKILL.md`): stop and do not retry against a
+  (see *Prerequisites* in the `#jfrog-ai-catalog` steering): stop and do not retry against a
   different configured server.
 
 
@@ -1284,7 +1284,7 @@ order:
 2. **No repo given. Provision the project's skills repository.** Use Agent
    Guard to create (or resolve, if it already exists) the project's local skills
    repo, then publish to the returned key. This needs `<PROJECT>` (see
-   *Prerequisites* in `../SKILL.md`):
+   *Prerequisites* in the `#jfrog-ai-catalog` steering):
 
 ```bash
 npx --yes --registry <REGISTRY_URL> @jfrog/agent-guard@1.35.0 \
@@ -1523,5 +1523,5 @@ jf api '/artifactory/api/storage/<repo>/<slug>/<version>' --server-id "<SERVER_I
   > Publishing `<slug>` to `<repo>` on `<SERVER_ID>` failed: `<cli-error>`.
 
   On 401/403/404, follow the stop-on-error rule from the base `jfrog` skill
-  (see *Prerequisites* in `../SKILL.md`): stop and do not retry against a
+  (see *Prerequisites* in the `#jfrog-ai-catalog` steering): stop and do not retry against a
   different configured server.

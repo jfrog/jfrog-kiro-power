@@ -13,7 +13,7 @@ Write-Host "--------------------------------"
 $jf = Get-Command jf -ErrorAction SilentlyContinue
 if (-not $jf) {
   Write-Host "x jf CLI not found on PATH."
-  Write-Host "  Install: https://jfrog.com/getting-started-with-jfrog-cli/"
+  Write-Host "  Install: https://docs.jfrog.com/integrations/docs/download-and-install-the-jfrog-cli"
   $status = 1
 } else {
   $out = (& jf --version) 2>$null
