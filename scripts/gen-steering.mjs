@@ -163,7 +163,7 @@ export function assertNoDeadRefPointers(fileName, text) {
   const body = text.replace(GEN, '');
   // The only relative `.md` link that works is one to this skill's own steering file.
   const ownFile = `](${fileName.replace(/(?:-references)?\.md$/, '')}.md`;
-  const mdLinks = [...body.matchAll(/\]\((?!https?:)[^)\s]+\.md(?:#[^)\s]*)?\)/gi)];
+  const mdLinks = [...body.matchAll(/\]\((?!https?:)[^)\s]+\.md(?:#[^)\s]*)?(?:\s[^)]*)?\)/gi)];
   const m =
     body.match(/references\/[a-z0-9._-]+\.md/i) ||
     body.match(/`[^`\n]*references\/[^`\n]*`/i) ||

@@ -469,7 +469,7 @@ test('assertNoDeadRefPointers throws on a residual references/<x>.md and passes 
 });
 
 test('assertNoDeadRefPointers throws on a residual sibling link or ../SKILL.md, passes the rewritten forms', () => {
-  for (const dead of ['[a](missing.md)', '[a](./key-rules.md#x)', 'see `../SKILL.md`', '[a](../SKILL.md)']) {
+  for (const dead of ['[a](missing.md)', '[a](./key-rules.md#x)', '[a](key-rules.md "Rules")', 'see `../SKILL.md`', '[a](../SKILL.md)']) {
     assert.throws(() => assertNoDeadRefPointers('jfrog-references.md', dead), /unrewritten reference pointer/, dead);
   }
   for (const ok of ['[a](#key-rules)', '[a](jfrog.md#blocked)', '[a](https://x.io/key-rules.md)']) {
