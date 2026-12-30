@@ -279,7 +279,8 @@ five-line plain-text list. Three grouped lines cover all five checks:
 - **Project & AI Catalog** — the project-resolution and AI-Catalog-access
   checks, together.
 
-Skip the Node.js setup step — implementation detail, not user-facing.
+The Node.js setup step gets no checklist line. If this walk installed
+Node.js, rule 7 adds a sentence.
 
 **Rules for the checklist:**
 1. Do **not** use the word "done" anywhere in it.
@@ -343,6 +344,33 @@ Skip the Node.js setup step — implementation detail, not user-facing.
    `<ai-governance-host>` and `<jf-host>` are the hosts of the two
    servers' `jpdUrl`s from Step 4's pings; they can be the same host.
 
+7. **When this walk installed Node.js on macOS or Linux**, always add one
+   of these after everything else, by the `Startup file:` line that the
+   install command printed:
+   - `Startup file: <path>`:
+
+     > Node.js is installed, and `<path>` loads it. Quit and reopen your
+     > IDE so the JFrog plugin finds it. If you run the agent in a
+     > terminal, open a new terminal and start it there. Until then the
+     > JFrog plugin's governance checks stay off.
+
+     If it also printed `nvm default: <default>`, add this, where
+     `<version>` is what `node --version` printed:
+
+     > New terminals and your IDE still use nvm's default, `<default>`,
+     > not this Node.js. Before you restart, run
+     > `nvm alias default <version>`.
+
+   - `Startup file: none`, with `Node.js folder: <folder>`:
+
+     > Node.js is installed, but I didn't set up your shell to load it.
+     > Add `<folder>` to your shell's PATH, then quit and reopen your IDE.
+     > If you run the agent in a terminal, open a new terminal and start
+     > it there. Until then the JFrog plugin's governance checks stay off.
+
+   Leave out any earlier warning that Node.js was not found: it is out of
+   date.
+
 **If the user asks why** (troubleshooting reference — not part of the render itself):
 
 Never phrase a ⚠️ line as a failure or as something the user needs to
@@ -386,11 +414,11 @@ has always surfaced, just worded without "pending":
   config` connected, a project chosen in Step 4, an MCP placeholder
   substituted in Step 5, etc.): still the same checklist — the action
   itself isn't called out per-line, ✅ is ✅ regardless of whether it
-  needed fixing this walk.
+  needed fixing this walk. A Node.js install also gets rule 7's sentence.
 - **Anything else red** (Steps 1-4 not all green): one or two sentences
   naming what's blocking and what to do next, no checklist — there's
   nothing to check off yet. Include the raw detector error line if it
-  helps debug, without the JSON wrapper.
+  helps debug, without the JSON wrapper. Rule 7 applies here too.
 
 
 ## flow-diagram
@@ -814,7 +842,8 @@ question or its option descriptions):
 
 On **Yes**, run `jfrog-install-jf-cli.mjs` directly. On **No** (or the
 user selects "Other" and types an out-of-band answer), stop the walk
-and tell the user `/jfrog-init` cannot continue without `jf`.
+and tell the user `/jfrog-init` cannot continue without `jf`, then add
+the Node.js sentence if this walk installed Node.js.
 
 `jfrog-install-jf-cli.mjs` tries npm first (JFrog's own documented
 method, retried against the public registry if a private one fails),
@@ -825,7 +854,8 @@ resolves before reporting success either way. See
 including the one npm trade-off the script can't detect or fix.
 
 After the install runs, re-invoke `jfrog-detect-jf-cli.mjs`. If still
-red, stop and show the raw error verbatim; do not guess at a second fix.
+red, stop and show the raw error verbatim, then the Node.js sentence if
+this walk installed Node.js; do not guess at a second fix.
 
 
 ## jf-cli-update-prompt
@@ -1058,7 +1088,8 @@ On **Yes** → re-run the same detector that sent you here
 [server-id]` for Step 4 — never the other one). If still red, print
 the same command and the same `AskUserQuestion` again — the loop is
 harmless. On **No** → stop with exactly one sentence: *"OK — run
-`/jfrog-init` again when ready."* Nothing else.
+`/jfrog-init` again when ready."* Add the Node.js sentence if this walk
+installed Node.js. Nothing else.
 
 ## Why a stale token gets the Token branch only
 
@@ -1092,7 +1123,8 @@ anything else shows the raw `jf rt ping` error without guessing a cause.
   - **Anything else** (connection failed, timeout, unexpected HTTP
     code, reachability itself failed) → **stop.** No fix script. Show
     the raw error line verbatim and tell the user to fix that and
-    re-run `/jfrog-init`.
+    re-run `/jfrog-init`, then add the Node.js sentence if this walk
+    installed Node.js.
 - **Exit 2 (ask)** → multiple servers configured, none marked
   `isDefault`, no server-id passed. **Stop and read
   the `server-picker` section of the `#jfrog-init-references` steering in full**, then re-invoke with the
@@ -1556,7 +1588,7 @@ the user (see `how-to-ask-user.md` for native tool and fallback rules):
   — where `<note>` is a brief, accurate description of what the tool
   output actually showed (e.g. "isn't installed", "`v16.4.0` is too old
   (need ≥ 18)", "is installed but npx is missing").
-- **Yes**: "Install Node.js now. Adds a line to your shell startup file so future terminals can find it."
+- **Yes**: "Install Node.js now. May add a few lines to your shell startup file, or create it, so new terminals and your IDE can find Node.js."
 - **No**: "Cancel /jfrog-init."
 
 **Do not** mention any install method (nvm, winget), a version manager
@@ -1589,14 +1621,66 @@ IP, so it routinely 403s behind a corporate NAT; when it fails silently
 (redirected to `/dev/null`), the tag resolves to an empty string, the
 install-script URL collapses to `nvm-sh/nvm//install.sh`, and without
 `-f` that 404 body would get piped straight into `bash`. Bump
-`NVM_TAG` here when nvm ships a new release:
+`NVM_TAG` here when nvm ships a new release.
+
+The lines before `NVM_TAG` choose the startup file. The nvm installer
+writes only to a file that already exists, and it can pick one that the
+user's shell doesn't read at login. An IDE opened from the Dock or a
+launcher reads its PATH from a login shell, so the JFrog hooks would not
+find Node.js after a restart. For shells that can't load nvm, such as
+fish, `/dev/null` tells the installer to write nothing.
+
+The `NVM_DIR` lines choose the folder the way nvm does, and create it,
+because the installer refuses a custom folder that doesn't exist. Run the
+block as one command:
 
 ```bash
-NVM_TAG=v0.40.6 && \
-curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_TAG}/install.sh" | bash && \
-export NVM_DIR="$HOME/.nvm" && [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" && \
-nvm install --lts && node --version && npx --version
+case "$(uname -s):${SHELL:-bash}" in
+  *zsh) set -- "${ZDOTDIR:-$HOME}/.zshrc" ;;
+  Darwin:*bash) set -- "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" ;;
+  *bash) set -- "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" ;;
+  */sh|*dash|*ksh) set -- "$HOME/.profile" ;;
+  *) set -- /dev/null ;;
+esac
+STARTUP_FILE="$1"
+[ "$1" != /dev/null ] && [ -e "$PROFILE" ] && set -- "$PROFILE" && STARTUP_FILE="$PROFILE"
+for f in "$@"; do [ -f "$f" ] && STARTUP_FILE="$f" && break; done
+[ -e "$STARTUP_FILE" ] || touch "$STARTUP_FILE"
+[ -n "$NVM_DIR" ] || NVM_DIR="${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}"
+export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
+NVM_TAG=v0.40.6 && mkdir -p "$NVM_DIR" && \
+curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_TAG}/install.sh" | PROFILE="$STARTUP_FILE" bash && \
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" && \
+nvm install --lts && node --version && npx --version && \
+if grep -qsE '^[[:space:]]*[^#[:space:]].*/nvm\.sh' "$STARTUP_FILE"; then
+  echo "Startup file: $STARTUP_FILE"
+  [ "$(nvm version default)" = "$(node --version)" ] || echo "nvm default: $(nvm version default)"
+else
+  echo "Startup file: none"
+  echo "Node.js folder: $(dirname "$(command -v node)")"
+fi
 ```
+
+The last lines decide what to tell the user at the end of the walk. Never
+claim more than they say:
+
+- `Startup file: <path>` → "Node.js is installed, and `<path>` loads it.
+  Quit and reopen your IDE so the JFrog plugin finds it. If you run the
+  agent in a terminal, open a new terminal and start it there. Until then
+  the JFrog plugin's governance checks stay off."
+  - Also `nvm default: <default>` → add "New terminals and your IDE still
+    use nvm's default, `<default>`, not this Node.js. Before you restart,
+    run `nvm alias default <version>`." `<version>` is what
+    `node --version` printed.
+- `Startup file: none`, `Node.js folder: <folder>` → "Node.js is
+  installed, but I didn't set up your shell to load it. Add `<folder>` to
+  your shell's PATH, then quit and reopen your IDE. If you run the agent
+  in a terminal, open a new terminal and start it there. Until then the
+  JFrog plugin's governance checks stay off."
+
+Don't say it now, because the walk is silent. The final summary includes it
+(rule 7 in `final-summary-rendering.md`). If the walk stops before the
+final summary, end the message that explains the stop with it.
 
 When it ends with both versions, run Step 1's `report skill jfrog-init start`
 line from `SKILL.md` once (it needs the Node just installed), then go on
@@ -1634,10 +1718,11 @@ automatically and do not try a second install method.
   profile. Step 4 saves it only in the AI Governance settings
   (`setup.json`) — nothing about project selection ever
   touches a shell profile. (Two other, unrelated things in this walk
-  *do*: Step 1's `nvm`-based Node install, and Step 2's Plan C fallback
-  when npm itself isn't usable — both append one PATH line to the
-  user's shell rc file, disclosed up front in the install consent
-  prompts, see `node-install-prompt.md` / `jf-cli-install-prompt.md`.
+  *do*: Step 1's `nvm`-based Node install can add a few lines to the
+  user's shell startup file, or create it, and Step 2's Plan C fallback,
+  when npm itself isn't usable, appends one PATH line. Both are disclosed
+  up front in the install consent prompts, see `node-install-prompt.md` /
+  `jf-cli-install-prompt.md`.
   Plans A/B of Step 2 — the common case — don't touch a shell profile
   at all, relying on npm's own global bin directory instead.)
 - Granting AI Catalog roles/permissions — Step 6 only instructs.
